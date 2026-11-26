@@ -430,6 +430,12 @@ async def api_map_blueprint_upload(request: Request):
     if form.get("clear") == "true":
         st.map_visualizer.clear_custom_blueprint()
         return JSONResponse({"ok": True, "has_blueprint": False})
+    if form.get("demo") == "true":
+        demo_path = os.path.join(BASE_DIR, "models", "demo_floorplan.png")
+        if os.path.isfile(demo_path):
+            st.map_visualizer.set_custom_blueprint(demo_path)
+            return JSONResponse({"ok": True, "has_blueprint": True, "demo": True})
+        return JSONResponse({"ok": False, "error": "Demo floorplan not found on server."}, status_code=404)
     up = form.get("file")
     if up is None or not hasattr(up, "read"):
         return JSONResponse({"ok": False, "error": "No floorplan image uploaded."}, status_code=400)

@@ -1435,6 +1435,7 @@
         <div id="fullMapView" class="full-map-view">
           <div class="map-tools-bar">
             <button class="btn-blue btn-xs" onclick="pickBlueprint(false)">🖼️ Upload Blueprint</button>
+            <button class="btn-ghost btn-xs" style="color:#34d399;" onclick="loadDemoBlueprint()">📐 Load Demo Map</button>
             <button class="btn-ghost btn-xs" style="color:#f87171;" onclick="clearBlueprint()">🗑️ Clear Blueprint</button>
             <button class="btn-ghost btn-xs" onclick="resetRadarMap()">🔄 Reset Pin Locations</button>
             <button class="btn-ghost btn-xs" id="fullFovToggleBtn" style="color:var(--amber);" onclick="toggleFovCones()">👁️ Hide FOV Cones</button>
@@ -1484,7 +1485,8 @@
               <span class="card-title" style="color:#34d399;">📍 Rapido Live Route Radar</span>
               <div style="display:flex; gap:4px;">
                 <button class="btn-ghost btn-xs" id="fovToggleBtn" onclick="toggleFovCones()" title="Toggle FOV Cones">👁️ FOV</button>
-                <button class="btn-ghost btn-xs" onclick="pickBlueprint(true)" title="Upload Custom Floorplan">📐 Plan</button>
+                <button class="btn-ghost btn-xs" onclick="loadDemoBlueprint()" title="Load Demo Facility Floorplan" style="color:var(--green,#34d399);">📐 Demo</button>
+                <button class="btn-ghost btn-xs" onclick="pickBlueprint(true)" title="Upload Custom Floorplan" style="color:var(--blue,#38bdf8);">🖼️ Upload</button>
                 <button class="btn-ghost btn-xs" onclick="resetRadarMap()" title="Reset Camera Pins">↺ Reset</button>
               </div>
             </div>
@@ -2877,6 +2879,22 @@
         await fetchState();
         drawAllMaps();
       });
+    }
+
+    async function loadDemoBlueprint() {
+      try {
+        const fd = new FormData();
+        fd.append('demo', 'true');
+        uploadWithProgress('/api/map/blueprint', fd, 'Loading demo floorplan', async (err) => {
+          if (err) return showToast(err.message, 'err');
+          loadBlueprintImage();
+          showToast('Demo floorplan loaded', 'ok');
+          await fetchState();
+          drawAllMaps();
+        });
+      } catch (err) {
+        showToast('Error loading demo floorplan: ' + err.message, 'err');
+      }
     }
 
     function pickBlueprint(askClearIfHas = true) {

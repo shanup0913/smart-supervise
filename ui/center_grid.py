@@ -249,9 +249,19 @@ class CenterGrid(ctk.CTkFrame):
             fg_color="#1c2844", hover_color="#283a66",
             text_color=ACCENT_BLUE,
             border_width=1, border_color=ACCENT_BLUE,
-            corner_radius=6, height=22, width=130,
+            corner_radius=6, height=22, width=125,
             font=ctk.CTkFont(size=10, weight="bold")
-        ).pack(side="left", padx=(6, 4), pady=3)
+        ).pack(side="left", padx=(6, 2), pady=3)
+
+        ctk.CTkButton(
+            self.map_tools_bar, text="📐 Load Demo Map",
+            command=self._on_load_demo_blueprint,
+            fg_color="#142820", hover_color="#1c3a30",
+            text_color=ACCENT_GREEN,
+            border_width=1, border_color=ACCENT_GREEN,
+            corner_radius=6, height=22, width=120,
+            font=ctk.CTkFont(size=10, weight="bold")
+        ).pack(side="left", padx=2, pady=3)
 
         self.clear_bp_btn = ctk.CTkButton(
             self.map_tools_bar, text="🗑️ Clear Blueprint",
@@ -371,14 +381,33 @@ class CenterGrid(ctk.CTkFrame):
         if success:
             self.app.set_status(f"Custom Blueprint loaded: {os.path.basename(path)}", color=ACCENT_GREEN)
             self.render_full_map()
+            if hasattr(self.app, "right_panel") and hasattr(self.app.right_panel, "update_view"):
+                self.app.right_panel.update_view()
         else:
             self.app.set_status("Failed to load blueprint image file!", color=ACCENT_RED)
+
+    def _on_load_demo_blueprint(self):
+        """Loads bundled architectural facility demo floorplan."""
+        demo_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "models", "demo_floorplan.png")
+        if not os.path.isfile(demo_path):
+            self.app.set_status("Demo floorplan image not found in models/", color=ACCENT_RED)
+            return
+        success = self.app.map_visualizer.set_custom_blueprint(demo_path)
+        if success:
+            self.app.set_status("Demo Facility Floorplan loaded successfully!", color=ACCENT_GREEN)
+            self.render_full_map()
+            if hasattr(self.app, "right_panel") and hasattr(self.app.right_panel, "update_view"):
+                self.app.right_panel.update_view()
+        else:
+            self.app.set_status("Failed to load demo floorplan image!", color=ACCENT_RED)
 
     def _on_clear_blueprint(self):
         """Restores map background to standard high-tech radar blueprint grid."""
         self.app.map_visualizer.clear_custom_blueprint()
         self.app.set_status("Blueprint restored to procedural radar grid", color=TEXT_DIM)
         self.render_full_map()
+        if hasattr(self.app, "right_panel") and hasattr(self.app.right_panel, "update_view"):
+            self.app.right_panel.update_view()
 
     def _on_reset_pins(self):
         """Resets all 4 camera pin positions to default corner layout."""

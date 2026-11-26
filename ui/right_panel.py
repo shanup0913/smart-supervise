@@ -149,11 +149,45 @@ class RightPanel(ctk.CTkFrame):
         # View B: Radar Mini-Map Frame
         self.radar_frame = ctk.CTkFrame(self, fg_color="transparent")
         self.mini_map_canvas = tk.Canvas(
-            self.radar_frame, height=220, bg="#0b0d18",
+            self.radar_frame, height=210, bg="#0b0d18",
             highlightthickness=0, cursor="hand2"
         )
-        self.mini_map_canvas.pack(fill="both", expand=True, padx=4, pady=(4, 6))
+        self.mini_map_canvas.pack(fill="both", expand=True, padx=4, pady=(4, 4))
         self.mini_map_canvas.bind("<Button-1>", lambda e: self.app.enter_theater_mode("map"))
+
+        # Map Blueprint Controls Strip (Upload, Demo Floorplan, Clear)
+        map_tools = ctk.CTkFrame(self.radar_frame, fg_color=CARD_BG, corner_radius=6)
+        map_tools.pack(fill="x", padx=4, pady=(0, 4))
+
+        ctk.CTkButton(
+            map_tools, text="🖼️ Upload Map",
+            command=self._on_upload_blueprint,
+            fg_color=DARK_BG, hover_color=PANEL_BG,
+            border_width=1, border_color=ACCENT_BLUE,
+            text_color=ACCENT_BLUE,
+            corner_radius=6, height=24,
+            font=ctk.CTkFont(size=9, weight="bold")
+        ).pack(side="left", fill="x", expand=True, padx=2, pady=2)
+
+        ctk.CTkButton(
+            map_tools, text="📐 Demo Map",
+            command=self._on_load_demo_blueprint,
+            fg_color=DARK_BG, hover_color=PANEL_BG,
+            border_width=1, border_color=ACCENT_GREEN,
+            text_color=ACCENT_GREEN,
+            corner_radius=6, height=24,
+            font=ctk.CTkFont(size=9, weight="bold")
+        ).pack(side="left", fill="x", expand=True, padx=2, pady=2)
+
+        ctk.CTkButton(
+            map_tools, text="🗑️ Clear",
+            command=self._on_clear_blueprint,
+            fg_color=DARK_BG, hover_color=PANEL_BG,
+            border_width=1, border_color="#662222",
+            text_color="#f87171",
+            corner_radius=6, height=24,
+            font=ctk.CTkFont(size=9, weight="bold")
+        ).pack(side="left", fill="x", expand=True, padx=2, pady=2)
 
         ctk.CTkButton(
             self.radar_frame, text="🗺️ Enlarge Full Map (Theater Mode)",
@@ -472,3 +506,42 @@ class RightPanel(ctk.CTkFrame):
         self.time_since_label.configure(text="Last seen: —")
         self._render_sighting_cards([])
         self.app.center_grid.update_last_seen_banner()
+
+    def _on_upload_blueprint(self):
+        """Allows user to upload any custom floorplan image directly from the Right Panel."""
+        from tkinter import filedialog
+        path = filedialog.askopenfilename(
+            title="Select Facility Floorplan / Blueprint Image",
+            filetypes=[("Image Files", "*.png *.jpg *.jpeg *.bmp *.webp")]
+        )
+        if not path:
+            return
+        if self.app.map_visualizer.set_custom_blueprint(path):
+            self.app.set_status(f"Custom Blueprint loaded: {os.path.basename(path)}", color=ACCENT_GREEN)
+            self.update_view()
+            if hasattr(self.app.center_grid, "render_full_map"):
+                self.app.center_grid.render_full_map()
+        else:
+            self.app.set_status("Failed to load blueprint image file!", color=ACCENT_RED)
+
+    def _on_load_demo_blueprint(self):
+        """Loads bundled architectural facility demo floorplan."""
+        demo_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "models", "demo_floorplan.png")
+        if not os.path.isfile(demo_path):
+            self.app.set_status("Demo floorplan image not found in models/", color=ACCENT_RED)
+            return
+        if self.app.map_visualizer.set_custom_blueprint(demo_path):
+            self.app.set_status("Demo Facility Floorplan loaded successfully!", color=ACCENT_GREEN)
+            self.update_view()
+            if hasattr(self.app.center_grid, "render_full_map"):
+                self.app.center_grid.render_full_map()
+        else:
+            self.app.set_status("Failed to load demo floorplan image!", color=ACCENT_RED)
+
+    def _on_clear_blueprint(self):
+        """Restores map background to procedural cyber radar grid."""
+        self.app.map_visualizer.clear_custom_blueprint()
+        self.app.set_status("Blueprint restored to procedural radar grid", color=TEXT_DIM)
+        self.update_view()
+        if hasattr(self.app.center_grid, "render_full_map"):
+            self.app.center_grid.render_full_map()

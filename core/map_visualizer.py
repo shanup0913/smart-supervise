@@ -567,6 +567,10 @@ class MapVisualizer:
                 canvas.create_text(width // 2, fin_y,
                                    text=f"🏁 TRIP ARRIVED: {dest_cam_name} @ {dest_time}",
                                    fill="#6ee7b7", font=("Segoe UI", 8, "bold"))
+        else:
+            self.current_step_info = "Waiting for sightings..."
+            self.tracer_progress = 0.0
+            self.dwell_counter = 0
 
         # ── 6. Camera Nodes (Interactive Pins & Rotation Handles) ────────────
         node_radius = 18 if not is_mini else 10

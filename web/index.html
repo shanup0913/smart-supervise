@@ -2837,14 +2837,55 @@
     }
 
     async function clearTrackerLog() {
+      // 1. INSTANT OPTIMISTIC CLEAR (Zero Delay)
+      // Immediately clear local tracker state so canvas, labels, and timeline wipe on frame 0
+      if (appState && appState.tracker) {
+        appState.tracker.timeline = [];
+        appState.tracker.journey_route = [];
+        appState.tracker.total_sightings = 0;
+        appState.tracker.route_arrow = 'Waiting for sightings...';
+        appState.tracker.formatted_journey = 'No target sightings recorded yet.';
+        appState.tracker.last_known = { camera: null, camera_id: null, timestamp: null, video_time: null, confidence: 0 };
+        appState.tracker.seconds_since_last = null;
+        appState.tracker.time_since_last_seen = null;
+      }
+      tracerSegIdx = 0;
+      tracerT = 0.0;
+      tracerHoldFrames = 0;
+      routePulsePhase = 0;
+
+      // Immediately redraw both Radar and Full Maps with zero delay!
+      drawAllMaps();
+
+      // Immediately clear DOM elements
+      const tlEl = document.getElementById('timelineList');
+      if (tlEl) {
+        tlEl.dataset.sig = 'empty';
+        tlEl.innerHTML = '<div style="font-size:11px; color:var(--text-dim); text-align:center; padding:12px;">No target sightings recorded yet</div>';
+      }
+      const countEl = document.getElementById('sightingCount');
+      if (countEl) countEl.textContent = '0';
+      const arrowEl = document.getElementById('routeArrowBox');
+      if (arrowEl) arrowEl.textContent = 'Waiting for sightings...';
+      const lastSeenEl = document.getElementById('lastSeenAgo');
+      if (lastSeenEl) lastSeenEl.textContent = 'Last seen: —';
+      const tripStatusEl = document.getElementById('mapTripStatus');
+      if (tripStatusEl) tripStatusEl.textContent = 'Waiting for sightings...';
+      
+      // If flowchart modal is open, immediately refresh it to empty state
+      if (typeof renderFlowchart === 'function') {
+        renderFlowchart();
+      }
+
+      // 2. Sync to Backend
       try {
         await apiJson('/api/tracker/clear', { method: 'POST', body: '{}' });
-        tracerSegIdx = 0;
-        tracerT = 0.0;
-        tracerHoldFrames = 0;
-        showToast('Cleared timeline log');
+        showToast('Cleared timeline log and radar routes');
         await fetchState();
-      } catch (e) { showToast(e.message, 'err'); }
+        drawAllMaps();
+      } catch (e) {
+        showToast(e.message, 'err');
+      }
     }
 
     // ── Radar Map Controls, MapVisualizer 2.5 & Pointer Events ───────

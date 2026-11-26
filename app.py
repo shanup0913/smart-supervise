@@ -174,10 +174,11 @@ class SmartSuperviseApp(ctk.CTk):
                 # Update Right Panel telemetry (~300ms)
                 if self.pulse_tick % clock_div == 0:
                     self.right_panel.update_view()
-            elif self.center_grid.display_mode.get() == "map":
-                # Keep map animations alive even when stopped
-                self.center_grid.render_full_map()
-                if self.pulse_tick % 5 == 0:
+            else:
+                # Keep map animations and right-panel radar telemetry responsive even when video is stopped/standby
+                if self.center_grid.display_mode.get() == "map":
+                    self.center_grid.render_full_map()
+                if self.pulse_tick % 8 == 0:
                     self.right_panel.update_view()
         except Exception:
             pass

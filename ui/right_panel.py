@@ -497,15 +497,45 @@ class RightPanel(ctk.CTkFrame):
 
     def _clear_timeline(self):
         name = self.app.left_panel.target_name_var.get().strip() or "Target Person"
+        # 1. Reset LocationTracker state
         self.app.tracker.set_target(name)
         self._last_timeline_hash = None
         self._last_route_text = ""
         self._snap_cache.clear()
+
+        # 2. Reset MapVisualizer animation & tracer state
+        self.app.map_visualizer.tracer_progress = 0.0
+        self.app.map_visualizer.dwell_counter = 0
+        self.app.map_visualizer.current_step_info = "Waiting for sightings..."
+
+        # 3. Wipe text labels & card widgets
         self.journey_route_label.configure(text="Waiting for sightings...")
         self.sightings_label.configure(text="Total Sightings: 0")
         self.time_since_label.configure(text="Last seen: —")
         self._render_sighting_cards([])
         self.app.center_grid.update_last_seen_banner()
+
+        # 4. INSTANTLY redraw Mini Radar Map Canvas (Zero Delay!)
+        try:
+            mw = self.mini_map_canvas.winfo_width() or 290
+            mh = self.mini_map_canvas.winfo_height() or 210
+            cam_names = [s["location"] for s in self.app.video_engine.slots]
+            self.app.map_visualizer.draw_map(
+                self.mini_map_canvas, mw, mh,
+                route=[], camera_names=cam_names,
+                last_known={}, pulse_tick=self.app.pulse_tick, is_mini=True
+            )
+        except Exception:
+            pass
+
+        # 5. INSTANTLY redraw Full Map in Center Grid if present (Zero Delay!)
+        if hasattr(self.app, "center_grid") and hasattr(self.app.center_grid, "render_full_map"):
+            try:
+                self.app.center_grid.render_full_map()
+            except Exception:
+                pass
+
+        self.app.set_status("Timeline, sighting feed, and radar route cleared", color=TEXT_DIM)
 
     def _on_upload_blueprint(self):
         """Allows user to upload any custom floorplan image directly from the Right Panel."""

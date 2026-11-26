@@ -351,6 +351,9 @@ async def api_control_speed(request: Request):
 async def api_tracker_clear(_request: Request):
     st = get_state()
     st.tracker.set_target(st.target_name if st.tracking_mode == "person" else f"{st.class_name.capitalize()} Intrusion")
+    st.map_visualizer.tracer_progress = 0.0
+    st.map_visualizer.dwell_counter = 0
+    st.map_visualizer.current_step_info = "Waiting for sightings..."
     return JSONResponse({"ok": True})
 
 

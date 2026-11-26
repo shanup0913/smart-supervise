@@ -318,18 +318,10 @@ class MapVisualizer:
                 ("ZONE D · CAFETERIA PLAZA", nodes_xy[3][0] - 80, nodes_xy[3][1] - 50, nodes_xy[3][0] + 80, nodes_xy[3][1] + 55)
             ]
             for zname, zx1, zy1, zx2, zy2 in zones:
-                canvas.create_rectangle(zx1, zy1, zx2, zy2, fill="#121326", outline="#1d2040", width=1)
-                canvas.create_text(zx1 + 6, zy1 + 8, text=zname, fill="#40446e", font=("Arial", 7, "bold"), anchor="w")
+                canvas.create_rectangle(zx1, zy1, zx2, zy2, fill="#0d0f1e", outline="#1c203b", width=1)
+                canvas.create_text(zx1 + 6, zy1 + 8, text=zname, fill="#475569", font=("Segoe UI", 7, "bold"), anchor="w")
 
-        # Architectural Corridors (facility background pathways)
-        corridor_color = "#1b1d36" if not is_mini else "#191a30"
-        if has_custom_blueprint:
-            corridor_color = "#202540"
-        corridor_w = 12 if not is_mini else 6
-        pathway_pairs = [(0, 1), (1, 2), (2, 3), (3, 0), (0, 2), (1, 3)]
-        for p1, p2 in pathway_pairs:
-            canvas.create_line(nodes_xy[p1][0], nodes_xy[p1][1], nodes_xy[p2][0], nodes_xy[p2][1],
-                               fill=corridor_color, width=corridor_w, dash=(6, 4))
+        # (Corridor dotted lines cut to ensure pristine blueprint and street readability)
 
         # ── 3. CCTV Field of View (FOV) Vision Cones & DORI Zones ────────────
         active_cam_ids = last_known.get("active_camera_ids", [])
@@ -427,14 +419,14 @@ class MapVisualizer:
             p_first = nodes_xy[active_cam_ids[0]]
             p_second = nodes_xy[active_cam_ids[1]]
             canvas.create_line(p_first[0], p_first[1], p_second[0], p_second[1],
-                               fill="#e040fb", width=3, dash=(6, 4))
+                               fill="#c084fc", width=2, dash=(4, 4))
             mid_ox = (p_first[0] + p_second[0]) // 2
             mid_oy = (p_first[1] + p_second[1]) // 2
             if not is_mini:
-                canvas.create_rectangle(mid_ox - 72, mid_oy - 9, mid_ox + 72, mid_oy + 9,
-                                        fill="#2d0a36", outline="#e040fb", width=1)
-                canvas.create_text(mid_ox, mid_oy, text="🤝 DUAL OVERLAP ZONE",
-                                   fill="#f5b8ff", font=("Arial", 7, "bold"))
+                canvas.create_rectangle(mid_ox - 65, mid_oy - 8, mid_ox + 65, mid_oy + 8,
+                                        fill="#1e1035", outline="#c084fc", width=1)
+                canvas.create_text(mid_ox, mid_oy, text="⚡ DUAL OVERLAP ZONE",
+                                   fill="#f3e8ff", font=("Segoe UI", 7, "bold"))
 
         # ── 4. Bidirectional Rapido Travel Routes (A -> B and B -> A) ────────
         visited_cam_indices = []
@@ -444,6 +436,7 @@ class MapVisualizer:
             route_node_indices = [self._get_cam_idx(r, camera_names) for r in route]
             visited_cam_indices = list(set(route_node_indices))
             pair_seen_counts = {}
+            placed_badge_coords = []
 
             if len(route) >= 2:
                 for step_idx in range(len(route) - 1):
@@ -461,50 +454,58 @@ class MapVisualizer:
                     pair_seen_counts[pair_key] = count + 1
 
                     is_forward = (c1_idx <= c2_idx)
-                    base_offset = 24 if not is_mini else 14
+                    base_offset = 20 if not is_mini else 12
                     curve_offset = (base_offset * (count + 1)) if is_forward else (-base_offset * (count + 1))
 
                     cx, cy = self._get_curved_control_point(p1, p2, offset=curve_offset)
                     hop_num = len(hop_splines) + 1
                     hop_splines.append((p1, (cx, cy), p2, route[step_idx + 1], hop_num))
 
-                    # Outer glowing translucent highway lane
-                    glow_color = "#00384d" if is_forward else "#4d2800"
-                    glow_w = 10 if not is_mini else 6
+                    # Subtle crisp hairline glow (fine & sharp vector feel)
+                    glow_color = "#002838" if is_forward else "#382000"
+                    glow_w = 4 if not is_mini else 2
                     canvas.create_line(p1[0], p1[1], cx, cy, p2[0], p2[1],
                                        fill=glow_color, width=glow_w, smooth=True, capstyle=tk.ROUND)
 
-                    # Core vibrant neon lane
+                    # Core sharp precision neon path (sharp 1.5 - 2px)
                     core_color = "#00f5ff" if is_forward else "#ffb300"
-                    core_w = 3 if not is_mini else 2
+                    core_w = 2 if not is_mini else 1
                     canvas.create_line(p1[0], p1[1], cx, cy, p2[0], p2[1],
                                        fill=core_color, width=core_w, smooth=True, capstyle=tk.ROUND)
 
-                    # Directional Motion Chevrons along curve
+                    # Delicate, sharp Directional Chevrons
                     for t_arrow in [0.35, 0.65]:
                         ax, ay = self._eval_bezier(p1, (cx, cy), p2, t_arrow)
-                        tx, ty = self._eval_bezier(p1, (cx, cy), p2, min(1.0, t_arrow + 0.05))
+                        tx, ty = self._eval_bezier(p1, (cx, cy), p2, min(1.0, t_arrow + 0.04))
                         adx = tx - ax
                         ady = ty - ay
                         adist = math.hypot(adx, ady)
                         if adist > 1e-4:
                             aux, auy = adx / adist, ady / adist
-                            ch_sz = 6 if not is_mini else 4
+                            ch_sz = 4 if not is_mini else 3
                             perpx, perpy = -auy * ch_sz, aux * ch_sz
                             canvas.create_line(ax - aux * ch_sz + perpx, ay - auy * ch_sz + perpy, ax, ay,
-                                               fill="#ffffff", width=2)
+                                               fill="#ffffff", width=1)
                             canvas.create_line(ax - aux * ch_sz - perpx, ay - auy * ch_sz - perpy, ax, ay,
-                                               fill="#ffffff", width=2)
+                                               fill="#ffffff", width=1)
 
-                    # Step sequence number badge at arc midpoint
-                    if not is_mini:
-                        mx, my = self._eval_bezier(p1, (cx, cy), p2, 0.50)
-                        vtime = route[step_idx + 1].get("video_time", "")
-                        badge_txt = f"Hop {hop_num}: {vtime}"
-                        bw = len(badge_txt) * 6 + 10
-                        canvas.create_rectangle(mx - bw // 2, my - 8, mx + bw // 2, my + 8,
-                                                fill="#080914", outline=core_color, width=1)
-                        canvas.create_text(mx, my, text=badge_txt, fill=core_color, font=("Arial", 7, "bold"))
+                    # Space-saving direct number badge with anti-collision offset
+                    t_badge = 0.50 if count == 0 else (0.38 if (count % 2 == 1) else 0.62)
+                    bx, by = self._eval_bezier(p1, (cx, cy), p2, t_badge)
+                    badge_r = 8 if not is_mini else 6
+
+                    for (prev_x, prev_y) in placed_badge_coords:
+                        if math.hypot(bx - prev_x, by - prev_y) < (badge_r * 2 + 4):
+                            shift = badge_r * 2 + 3
+                            bx += shift if is_forward else -shift
+                            by += -shift if is_forward else shift
+                    placed_badge_coords.append((bx, by))
+
+                    # Sharp, compact numbered circular pin (replaces bulky Hop text)
+                    canvas.create_oval(bx - badge_r, by - badge_r, bx + badge_r, by + badge_r,
+                                       fill="#080914", outline=core_color, width=1)
+                    canvas.create_text(bx, by, text=str(hop_num), fill="#ffffff",
+                                       font=("Segoe UI", 7 if not is_mini else 6, "bold"))
 
         # ── 5. Sequential Blinking Tracer Loop ───────────────────────────────
         if hop_splines:
@@ -560,12 +561,12 @@ class MapVisualizer:
                                    outline=pulse_col, width=2)
 
             if is_final_hop and t_frac >= 0.88 and not is_mini:
-                fin_y = height - 55
-                canvas.create_rectangle(width // 2 - 210, fin_y - 14, width // 2 + 210, fin_y + 14,
-                                        fill="#052e16", outline="#00e676", width=2)
+                fin_y = height - 42
+                canvas.create_rectangle(width // 2 - 180, fin_y - 12, width // 2 + 180, fin_y + 12,
+                                        fill="#062419", outline="#10b981", width=1)
                 canvas.create_text(width // 2, fin_y,
-                                   text=f"🏁 TRIP COMPLETE · ARRIVED: {dest_cam_name} @ {dest_time}",
-                                   fill="#b9f6ca", font=("Arial", 9, "bold"))
+                                   text=f"🏁 TRIP ARRIVED: {dest_cam_name} @ {dest_time}",
+                                   fill="#6ee7b7", font=("Segoe UI", 8, "bold"))
 
         # ── 6. Camera Nodes (Interactive Pins & Rotation Handles) ────────────
         node_radius = 18 if not is_mini else 10
@@ -582,70 +583,75 @@ class MapVisualizer:
                 if is_rotating:
                     canvas.create_oval(nx - rot_ring_r, ny - rot_ring_r,
                                        nx + rot_ring_r, ny + rot_ring_r,
-                                       outline="#00f5ff", width=2, dash=(2, 2))
+                                       outline="#38bdf8", width=2, dash=(2, 2))
                 elif is_hovered and self.hovered_part == "aim":
                     canvas.create_oval(nx - rot_ring_r, ny - rot_ring_r,
                                        nx + rot_ring_r, ny + rot_ring_r,
-                                       outline="#00f5ff", width=1, dash=(3, 3))
+                                       outline="#38bdf8", width=1, dash=(3, 3))
 
             # Draggable Reposition Halo
             if is_dragged:
                 canvas.create_oval(nx - node_radius - 8, ny - node_radius - 8,
                                    nx + node_radius + 8, ny + node_radius + 8,
-                                   outline="#ffd700", width=3, dash=(4, 2))
+                                   outline="#f59e0b", width=3, dash=(4, 2))
             elif is_hovered and self.hovered_part == "body":
                 canvas.create_oval(nx - node_radius - 6, ny - node_radius - 6,
                                    nx + node_radius + 6, ny + node_radius + 6,
-                                   outline="#00f5ff", width=2)
+                                   outline="#38bdf8", width=2)
 
             if is_current:
-                circle_fill = "#ff1744"
-                circle_outline = "#ff80ab"
+                circle_fill = "#f43f5e"
+                circle_outline = "#fda4af"
                 outline_w = 2
             elif is_visited:
-                circle_fill = "#00c853"
-                circle_outline = "#b9f6ca"
+                circle_fill = "#10b981"
+                circle_outline = "#a7f3d0"
                 outline_w = 2
             else:
-                circle_fill = "#1b1c34"
-                circle_outline = "#2e3158"
+                circle_fill = "#171c33"
+                circle_outline = "#334155"
                 outline_w = 1
 
             canvas.create_oval(nx - node_radius, ny - node_radius, nx + node_radius, ny + node_radius,
                                fill=circle_fill, outline=circle_outline, width=outline_w)
 
             cam_lbl = f"C{i+1}" if is_mini else f"CAM {i+1}"
-            txt_color = "#ffffff" if (is_visited or is_current) else "#7e82aa"
-            txt_font = ("Arial", 8 if not is_mini else 6, "bold")
+            txt_color = "#ffffff" if (is_visited or is_current) else "#94a3b8"
+            txt_font = ("Segoe UI", 8 if not is_mini else 6, "bold")
             canvas.create_text(nx, ny, text=cam_lbl, fill=txt_color, font=txt_font)
 
             if not is_mini:
                 clean_name = camera_names[i] if i < len(camera_names) else f"Camera {i+1}"
+                lbl_w = max(60, len(clean_name) * 6 + 14)
+                # Sleek dark background pill for crystal-clear readability over map streets
+                canvas.create_rectangle(nx - lbl_w // 2, ny + node_radius + 4,
+                                        nx + lbl_w // 2, ny + node_radius + 20,
+                                        fill="#0b0f19", outline="#1e293b", width=1)
                 canvas.create_text(nx, ny + node_radius + 12, text=clean_name,
-                                   fill="#c0c4de" if is_visited else "#5a5e82",
-                                   font=("Arial", 9, "bold" if is_visited else "normal"))
+                                   fill="#38bdf8" if is_visited else "#94a3b8",
+                                   font=("Segoe UI", 8, "bold" if is_visited else "normal"))
 
                 # Contextual Interactive Hint
                 if is_rotating:
                     deg = int(self.node_angles[i])
                     canvas.create_text(nx, ny - node_radius - 10,
                                        text=f"🎯 AIMING {deg}°",
-                                       fill="#00f5ff", font=("Arial", 7, "bold"))
+                                       fill="#38bdf8", font=("Segoe UI", 7, "bold"))
                 elif is_dragged:
                     canvas.create_text(nx, ny - node_radius - 10,
                                        text="📌 MOVING PIN...",
-                                       fill="#ffd700", font=("Arial", 7, "bold"))
+                                       fill="#f59e0b", font=("Segoe UI", 7, "bold"))
                 elif is_hovered:
                     hint = "✥ DRAG TO MOVE" if self.hovered_part == "body" else "🔄 DRAG TO AIM"
                     canvas.create_text(nx, ny - node_radius - 10,
-                                       text=hint, fill="#00f5ff", font=("Arial", 7, "bold"))
+                                       text=hint, fill="#38bdf8", font=("Segoe UI", 7, "bold"))
 
         # ── 7. Live Pulsing GPS Target Pin (Last Known Location) ─────────────
         if last_known and (last_known.get("camera") or last_known.get("camera_id") is not None):
             curr_idx = self._get_cam_idx(last_known, camera_names)
             px, py = nodes_xy[curr_idx]
 
-            pulse_col = "#e040fb" if is_overlap_mode else "#ff1744"
+            pulse_col = "#c084fc" if is_overlap_mode else "#f43f5e"
             pulse_r = (pulse_tick % 12) * (3 if not is_mini else 2) + node_radius
             canvas.create_oval(px - pulse_r, py - pulse_r, px + pulse_r, py + pulse_r,
                                outline=pulse_col, width=2 if not is_mini else 1)
@@ -658,16 +664,20 @@ class MapVisualizer:
 
                 if is_overlap_mode:
                     overlap_list = ", ".join(last_known.get("overlap_cameras", []))
-                    banner_txt = f"📍 {target_name.upper()} (PRIMARY: {cam_str}{time_str}) · 🤝 OVERLAP: {overlap_list}"
+                    banner_txt = f"📍 {target_name.upper()} ({cam_str}{time_str}) · OVERLAP: {overlap_list}"
                 else:
                     banner_txt = f"📍 {target_name.upper()} (CURRENT: {cam_str}{time_str})"
 
+                bg_col = "#250830" if is_overlap_mode else "#280a14"
+                bdr_col = "#c084fc" if is_overlap_mode else "#f43f5e"
+                txt_col = "#fae8ff" if is_overlap_mode else "#ffe4e6"
+
                 bx = px
-                by = py - node_radius - 22
-                bw = max(100, len(banner_txt) * 7 + 16)
-                canvas.create_rectangle(bx - bw // 2, by - 10, bx + bw // 2, by + 10,
-                                        fill=pulse_col, outline="#ffffff", width=1)
-                canvas.create_text(bx, by, text=banner_txt, fill="#ffffff", font=("Arial", 8, "bold"))
+                by = max(24, py - node_radius - 22)
+                bw = max(100, len(banner_txt) * 6 + 18)
+                canvas.create_rectangle(bx - bw // 2, by - 9, bx + bw // 2, by + 9,
+                                        fill=bg_col, outline=bdr_col, width=1)
+                canvas.create_text(bx, by, text=banner_txt, fill=txt_col, font=("Segoe UI", 8, "bold"))
 
         # ── 8. Origin Start Flag ─────────────────────────────────────────────
         if route and len(route) >= 1 and not is_mini:
@@ -675,28 +685,28 @@ class MapVisualizer:
             ox, oy = nodes_xy[orig_idx]
             orig_txt = f"🚩 START: {route[0].get('video_time', '00:00:00')}"
             obw = len(orig_txt) * 6 + 12
-            canvas.create_rectangle(ox - obw // 2, oy - node_radius - 22, ox + obw // 2, oy - node_radius - 6,
-                                    fill="#00c853", outline="#b9f6ca", width=1)
-            canvas.create_text(ox, oy - node_radius - 14, text=orig_txt, fill="#000000", font=("Arial", 7, "bold"))
+            canvas.create_rectangle(ox - obw // 2, oy - node_radius - 20, ox + obw // 2, oy - node_radius - 6,
+                                    fill="#062419", outline="#10b981", width=1)
+            canvas.create_text(ox, oy - node_radius - 13, text=orig_txt, fill="#6ee7b7", font=("Segoe UI", 7, "bold"))
 
         # ── 9. Top Telemetry HUD Bar (Full Map Mode) ─────────────────────────
         if not is_mini:
-            hud_y = 20
-            canvas.create_rectangle(14, 8, width - 14, 34, fill="#0f1124", outline="#1f2348", width=1)
+            hud_y = 22
+            canvas.create_rectangle(14, 8, width - 14, 36, fill="#0b0f19", outline="#1e293b", width=1)
 
             hops = max(0, len(route) - 1) if route else 0
             loc_count = len(route) if route else 0
             last_cam = last_known.get("camera") or "Standby"
-            status_txt = "SEQUENTIAL TRIP REPLAY ACTIVE ●" if route else "WAITING FOR TARGET SIGHTINGS"
-            status_col = "#00e676" if route else "#70759e"
+            status_txt = "TRIP REPLAY ACTIVE ●" if route else "WAITING FOR TARGET SIGHTINGS"
+            status_col = "#10b981" if route else "#64748b"
 
-            bp_tag = " [CUSTOM BLUEPRINT]" if has_custom_blueprint else " [STANDARD BLUEPRINT]"
-            fov_tag = " | FOV: 70° DORI ON" if self.show_fov_cones else " | FOV: Hidden"
-            hud_text = f"SURVEILLANCE RADAR MAP 2.5{bp_tag}{fov_tag}   |   Hops: {hops} ({loc_count} Stations)   |   Last: {last_cam}   |   {status_txt}"
-            canvas.create_text(24, hud_y, text=hud_text, fill=status_col, font=("Arial", 9, "bold"), anchor="w")
+            bp_tag = " [BLUEPRINT ACTIVE]" if has_custom_blueprint else " [PROCEDURAL GRID]"
+            fov_tag = " | FOV CONES ON" if self.show_fov_cones else " | FOV HIDDEN"
+            hud_text = f"SURVEILLANCE RADAR MAP{bp_tag}{fov_tag}   |   Hops: {hops} ({loc_count} Stations)   |   Last: {last_cam}   |   {status_txt}"
+            canvas.create_text(24, hud_y, text=hud_text, fill=status_col, font=("Segoe UI", 9, "bold"), anchor="w")
 
             comp_x = width - 40
             comp_y = height - 35
-            canvas.create_oval(comp_x - 14, comp_y - 14, comp_x + 14, comp_y + 14, outline="#2a2e58", width=1)
-            canvas.create_text(comp_x, comp_y - 7, text="N", fill="#ff5252", font=("Arial", 7, "bold"))
-            canvas.create_text(comp_x, comp_y + 7, text="S", fill="#70759e", font=("Arial", 6))
+            canvas.create_oval(comp_x - 14, comp_y - 14, comp_x + 14, comp_y + 14, fill="#0b0f19", outline="#1e293b", width=1)
+            canvas.create_text(comp_x, comp_y - 7, text="N", fill="#f43f5e", font=("Segoe UI", 7, "bold"))
+            canvas.create_text(comp_x, comp_y + 7, text="S", fill="#64748b", font=("Segoe UI", 6))

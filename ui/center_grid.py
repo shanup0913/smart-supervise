@@ -15,7 +15,7 @@ import customtkinter as ctk
 from ui.theme import (
     DARK_BG, PANEL_BG, CARD_BG, ACCENT_BLUE,
     ACCENT_GREEN, ACCENT_RED, ACCENT_AMBER,
-    TEXT_LIGHT, TEXT_DIM
+    ACCENT_CYAN, TEXT_LIGHT, TEXT_DIM
 )
 
 
@@ -59,13 +59,24 @@ class CenterGrid(ctk.CTkFrame):
         self.map_quick_btn = ctk.CTkButton(
             row1, text="🗺️ Full Map View",
             command=self._toggle_map_view,
-            fg_color="#1a2838", hover_color="#204060",
+            fg_color="#182436", hover_color="#20344d",
             text_color=ACCENT_BLUE,
             border_width=1, border_color=ACCENT_BLUE,
             corner_radius=6, width=115, height=26,
             font=ctk.CTkFont(size=10, weight="bold")
         )
-        self.map_quick_btn.pack(side="left")
+        self.map_quick_btn.pack(side="left", padx=(0, 4))
+
+        self.theater_btn = ctk.CTkButton(
+            row1, text="⛶ Whole Screen",
+            command=self._toggle_theater_mode,
+            fg_color="#182436", hover_color="#20344d",
+            text_color=ACCENT_CYAN,
+            border_width=1, border_color=ACCENT_CYAN,
+            corner_radius=6, width=120, height=26,
+            font=ctk.CTkFont(size=10, weight="bold")
+        )
+        self.theater_btn.pack(side="left")
 
         # Row 2: Dedicated Full-Width Hardware Telemetry Strip (Dirty-checked for zero lag)
         telem_strip = ctk.CTkFrame(ctrl_box, fg_color="#121220", corner_radius=6, height=24)
@@ -93,25 +104,27 @@ class CenterGrid(ctk.CTkFrame):
             c = i % 2
             tile_card = ctk.CTkFrame(
                 self.grid_container, fg_color=DARK_BG,
-                corner_radius=8, border_width=1, border_color="#22223a"
+                corner_radius=8, border_width=1, border_color="#1e243d",
+                cursor="hand2"
             )
             tile_card.grid(row=r, column=c, padx=4, pady=4, sticky="nsew")
 
             hdr = ctk.CTkLabel(
-                tile_card, text=f"CAM {i+1} — Standby",
+                tile_card, text=f"CAM {i+1} — Standby  ⛶",
                 font=ctk.CTkFont(size=10, weight="bold"),
                 fg_color=CARD_BG, height=22, corner_radius=6,
-                text_color=TEXT_LIGHT
+                text_color=TEXT_LIGHT,
+                cursor="hand2"
             )
             hdr.pack(fill="x", padx=2, pady=(2, 0))
 
             # Per-camera individual progress footer
-            footer = ctk.CTkFrame(tile_card, fg_color="#121220", height=20, corner_radius=4)
+            footer = ctk.CTkFrame(tile_card, fg_color="#0f1222", height=20, corner_radius=4)
             footer.pack(fill="x", side="bottom", padx=2, pady=(0, 2))
 
             tile_pbar = ctk.CTkProgressBar(
                 footer, height=5, corner_radius=3,
-                progress_color=ACCENT_GREEN, fg_color="#202036"
+                progress_color=ACCENT_GREEN, fg_color="#1e243d"
             )
             tile_pbar.set(0.0)
             tile_pbar.pack(side="left", fill="x", expand=True, padx=(6, 6), pady=3)
@@ -124,10 +137,25 @@ class CenterGrid(ctk.CTkFrame):
             tile_plabel.pack(side="right", padx=(0, 6))
 
             vlabel = ctk.CTkLabel(
-                tile_card, text=f"Camera {i+1}\n(Standby / Disabled)",
-                font=ctk.CTkFont(size=11), text_color=TEXT_DIM
+                tile_card, text=f"Camera {i+1}\n(Click to Expand ⛶)",
+                font=ctk.CTkFont(size=11), text_color=TEXT_DIM,
+                cursor="hand2"
             )
             vlabel.pack(fill="both", expand=True, padx=2, pady=2)
+
+            # Interactive Click: Clicking ANY part of camera tile maximizes it to Whole Screen!
+            def _bind_cam_click(w_obj, cam_idx=i):
+                w_obj.bind("<Button-1>", lambda e: self.app.enter_theater_mode(f"cam{cam_idx}"))
+
+            _bind_cam_click(tile_card)
+            _bind_cam_click(hdr)
+            _bind_cam_click(vlabel)
+
+            # Interactive Hover Glow
+            def _bind_hover(card):
+                card.bind("<Enter>", lambda e: card.configure(border_color="#38bdf8", border_width=2))
+                card.bind("<Leave>", lambda e: card.configure(border_color="#1e243d", border_width=1))
+            _bind_hover(tile_card)
 
             self.tiles.append({
                 "frame": tile_card,
@@ -141,20 +169,33 @@ class CenterGrid(ctk.CTkFrame):
 
         # ── View B: Single / Focused Camera Container ──
         self.single_container = ctk.CTkFrame(self, fg_color="transparent")
+
+        self.single_hdr_box = ctk.CTkFrame(self.single_container, fg_color=CARD_BG, height=28, corner_radius=6)
+        self.single_hdr_box.pack(fill="x", padx=2, pady=(2, 4))
+
         self.single_header = ctk.CTkLabel(
-            self.single_container, text="Focused Camera",
+            self.single_hdr_box, text="Focused Camera",
             font=ctk.CTkFont(size=11, weight="bold"),
-            fg_color=CARD_BG, height=24, corner_radius=6,
             text_color=TEXT_LIGHT
         )
-        self.single_header.pack(fill="x", padx=2, pady=(2, 4))
+        self.single_header.pack(side="left", padx=8, pady=2)
 
-        self.single_footer = ctk.CTkFrame(self.single_container, fg_color="#121220", height=24, corner_radius=6)
+        self.single_return_btn = ctk.CTkButton(
+            self.single_hdr_box, text="📹 Return to 4-Grid Matrix (Esc)",
+            command=self._on_single_cam_return,
+            fg_color=ACCENT_GREEN, hover_color="#04a57a",
+            text_color="#000000",
+            corner_radius=6, height=22,
+            font=ctk.CTkFont(size=10, weight="bold")
+        )
+        self.single_return_btn.pack(side="right", padx=6, pady=2)
+
+        self.single_footer = ctk.CTkFrame(self.single_container, fg_color="#0f1222", height=24, corner_radius=6)
         self.single_footer.pack(fill="x", side="bottom", padx=2, pady=(0, 4))
 
         self.single_pbar = ctk.CTkProgressBar(
             self.single_footer, height=7, corner_radius=4,
-            progress_color=ACCENT_GREEN, fg_color="#202036"
+            progress_color=ACCENT_GREEN, fg_color="#1e243d"
         )
         self.single_pbar.set(0.0)
         self.single_pbar.pack(side="left", fill="x", expand=True, padx=(8, 8), pady=5)
@@ -167,11 +208,13 @@ class CenterGrid(ctk.CTkFrame):
         self.single_plabel.pack(side="right", padx=(0, 8))
 
         self.single_label = ctk.CTkLabel(
-            self.single_container, text="No Feed Selected",
+            self.single_container, text="No Feed Selected\n(Double-click to return to 4-Grid)",
             font=ctk.CTkFont(size=14), text_color=TEXT_DIM,
-            fg_color=DARK_BG, corner_radius=8
+            fg_color=DARK_BG, corner_radius=8,
+            cursor="hand2"
         )
         self.single_label.pack(fill="both", expand=True, padx=2, pady=2)
+        self.single_label.bind("<Double-Button-1>", lambda e: self._on_single_cam_return())
         self.last_single_rendered_seq = -1
         self.last_single_rendered_idx = -1
 
@@ -188,8 +231,8 @@ class CenterGrid(ctk.CTkFrame):
         ).pack(side="left", padx=8)
 
         ctk.CTkButton(
-            map_hdr, text="📹 Return to 4-Grid Video Matrix",
-            command=self.switch_to_grid,
+            map_hdr, text="📹 Return to 4-Grid Video Matrix (Esc)",
+            command=self._on_map_return,
             fg_color=ACCENT_GREEN, hover_color="#04a57a",
             text_color="#000000",
             corner_radius=6, height=22,
@@ -300,6 +343,7 @@ class CenterGrid(ctk.CTkFrame):
         self.full_map_canvas.bind("<ButtonRelease-1>", self._on_map_release)
         self.full_map_canvas.bind("<Motion>", self._on_map_motion)
         self.full_map_canvas.bind("<Leave>", self._on_map_leave)
+        self.full_map_canvas.bind("<Double-Button-1>", lambda e: self.app.toggle_theater_mode("map"))
 
         # ── LAST KNOWN LOCATION Banner ──
         self.last_seen_banner = ctk.CTkFrame(self, fg_color=CARD_BG, corner_radius=8, height=42)
@@ -479,15 +523,77 @@ class CenterGrid(ctk.CTkFrame):
 
     def switch_to_grid(self):
         """Switches central viewport back to the 4-camera video matrix."""
+        if getattr(self.app, "is_theater_mode", False):
+            self.app.exit_theater_mode()
+            return
         self.view_buttons.set("⊞ 4-Grid")
         self._on_display_mode_change("⊞ 4-Grid")
+        self.reset_render_cache()
+
+    def reset_render_cache(self):
+        """Forces all video tiles to recalculate display scaling on geometry changes."""
+        for tile in self.tiles:
+            tile["last_rendered_seq"] = -1
+        self.last_single_rendered_seq = -1
+        self.last_single_rendered_idx = -1
+
+    def switch_to_single_cam(self, idx):
+        """Switches central viewport to a specific camera."""
+        val = f"Cam {idx+1}"
+        self.view_buttons.set(val)
+        self._on_display_mode_change(val)
+
+    def switch_to_spotlight(self):
+        """Switches central viewport to AI spotlight."""
+        self.view_buttons.set("Spotlight")
+        self._on_display_mode_change("Spotlight")
+
+    def _on_single_cam_return(self):
+        """Handles return button click on single camera view."""
+        if getattr(self.app, "is_theater_mode", False):
+            self.app.exit_theater_mode()
+        else:
+            self.switch_to_grid()
+
+    def _on_map_return(self):
+        """Handles return button click on map view."""
+        if getattr(self.app, "is_theater_mode", False):
+            self.app.exit_theater_mode()
+        else:
+            self.switch_to_grid()
+
+    def _toggle_theater_mode(self):
+        """Toggles Whole Screen / Theater mode for current view."""
+        self.app.toggle_theater_mode()
+
+    def set_theater_active(self, is_active, target=None):
+        """Updates button style when theater mode engages or disengages."""
+        if is_active:
+            self.theater_btn.configure(
+                text="🗗 Exit Whole Screen (Esc)",
+                fg_color="#f43f5e",
+                hover_color="#e11d48",
+                border_color="#f43f5e",
+                text_color="#ffffff"
+            )
+        else:
+            self.theater_btn.configure(
+                text="⛶ Whole Screen",
+                fg_color="#182436",
+                hover_color="#20344d",
+                border_color=ACCENT_CYAN,
+                text_color=ACCENT_CYAN
+            )
 
     def _toggle_map_view(self):
         """One-click toggle between 4-Grid video feeds and Live Journey Map."""
         if self.display_mode.get() == "map":
-            self.switch_to_grid()
+            if getattr(self.app, "is_theater_mode", False):
+                self.app.exit_theater_mode()
+            else:
+                self.switch_to_grid()
         else:
-            self.switch_to_map()
+            self.app.enter_theater_mode("map")
 
     def _on_display_mode_change(self, mode):
         self.grid_container.pack_forget()
@@ -658,7 +764,7 @@ class CenterGrid(ctk.CTkFrame):
                         frame_seq = state.get("frame_seq", 0)
                         if frame_seq != tile.get("last_rendered_seq", -1):
                             tile["last_rendered_seq"] = frame_seq
-                            self._render_frame_to_label(tile["label"], frame, 310, 210)
+                            self._render_frame_to_label(tile["label"], frame, 310, 210, parent_card=tile["frame"])
 
                 elif state and not state["enabled"]:
                     if not tile.get("_last_disabled", False):
@@ -725,7 +831,9 @@ class CenterGrid(ctk.CTkFrame):
                 if getattr(self, "_last_single_hdr_txt", None) != hdr_text or getattr(self, "_last_single_hdr_fg", None) != hdr_fg:
                     self._last_single_hdr_txt = hdr_text
                     self._last_single_hdr_fg = hdr_fg
-                    self.single_header.configure(text=hdr_text, fg_color=hdr_fg)
+                    self.single_header.configure(text=hdr_text)
+                    if hasattr(self, "single_hdr_box"):
+                        self.single_hdr_box.configure(fg_color=hdr_fg)
 
                 if state["frame"] is not None:
                     frame = state["frame"]
@@ -773,10 +881,16 @@ class CenterGrid(ctk.CTkFrame):
             self.last_seen_banner.configure(fg_color=bg_col)
             self.last_seen_label.configure(text=loc_text, text_color=color)
 
-    def _render_frame_to_label(self, label, frame, default_w, default_h):
+    def _render_frame_to_label(self, label, frame, default_w, default_h, parent_card=None):
         """Renders an OpenCV BGR frame into a CTkLabel without dangling PhotoImage references."""
-        tw = max(10, label.winfo_width() or default_w)
-        th = max(10, label.winfo_height() or default_h)
+        if parent_card is not None:
+            pw = parent_card.winfo_width()
+            ph = parent_card.winfo_height()
+            tw = max(10, (pw - 8) if pw > 50 else default_w)
+            th = max(10, (ph - 42) if ph > 50 else default_h)
+        else:
+            tw = max(10, label.winfo_width() or default_w)
+            th = max(10, label.winfo_height() or default_h)
         fh, fw = frame.shape[:2]
         scale = min(tw / fw, th / fh)
         nw, nh = max(1, int(fw * scale)), max(1, int(fh * scale))
@@ -823,7 +937,9 @@ class CenterGrid(ctk.CTkFrame):
         self._last_single_pbar = None
         self._last_single_col = None
         title = f"CAM {idx+1} — Disabled / Removed" if idx is not None else "Focused Camera"
-        self.single_header.configure(text=title, fg_color=CARD_BG)
+        self.single_header.configure(text=title)
+        if hasattr(self, "single_hdr_box"):
+            self.single_hdr_box.configure(fg_color=CARD_BG)
         self._clear_label_image(self.single_label, "No Feed Selected")
         self.single_pbar.set(0.0)
         self.single_plabel.configure(text="Standby", text_color=TEXT_DIM)

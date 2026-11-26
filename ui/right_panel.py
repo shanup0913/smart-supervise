@@ -1,34 +1,47 @@
 """
-RightPanel: Live Rapido mini-radar map canvas, transit route cards,
-ASCII journey flowchart modal, chronological sightings timeline, and report exports.
+RightPanel: Modern Cyber-Surveillance telemetry sidebar.
+Features:
+- Dual-Mode Tab Switcher: "📋 Sighting Feed" (Visual Cards + Snapshots) & "🗺️ Route Radar" (Interactive Canvas)
+- Visual Movement Journey Path indicator & quick-access actions
+- True Graphical Flowchart Modal: interactive station cards with badges, timestamps, confidence, and vector connectors
+- Chronological Sighting Cards with snapshot thumbnails, transit pills, and dwell duration
+- Direct CSV & JSON forensic report exports
 """
 
 import os
+import math
 import tkinter as tk
 import customtkinter as ctk
 from tkinter import messagebox
+from PIL import Image
 
 from ui.theme import (
-    DARK_BG, PANEL_BG, CARD_BG, ACCENT_BLUE,
-    ACCENT_GREEN, ACCENT_RED, ACCENT_AMBER,
-    TEXT_LIGHT, TEXT_DIM
+    DARK_BG, PANEL_BG, CARD_BG, CARD_HOVER,
+    ACCENT_BLUE, ACCENT_CYAN, ACCENT_GREEN,
+    ACCENT_RED, ACCENT_AMBER, ACCENT_PURPLE,
+    TEXT_LIGHT, TEXT_DIM, TEXT_MUTED,
+    BORDER_DARK, BORDER_LIGHT
 )
 
 
 class RightPanel(ctk.CTkFrame):
-    """Right telemetry sidebar: live radar mini-map, journey route, timeline log, and exports."""
+    """Right telemetry sidebar: visual sighting feed, radar mini-map, journey route, and graphical flowchart."""
     def __init__(self, parent, app):
         super().__init__(parent, fg_color=PANEL_BG, corner_radius=12)
         self.app = app
 
-        # Dirty checking flags to prevent UI lag
-        self._last_trail_text = ""
+        # Reactive / Dirty-checking state
+        self._last_timeline_hash = None
         self._last_route_text = ""
+        self._snap_cache = {}
+        self._feed_cards = []
+
+        self.active_tab = ctk.StringVar(value="📋 Sighting Feed")
 
         self._build_ui()
 
     def _build_ui(self):
-        # ── 1. Action Buttons & Stats Pinned to BOTTOM First ──
+        # ── 1. Action Buttons & Stats Pinned to BOTTOM ──
         bottom_box = ctk.CTkFrame(self, fg_color="transparent")
         bottom_box.pack(side="bottom", fill="x", padx=8, pady=(0, 8))
 
@@ -47,7 +60,7 @@ class RightPanel(ctk.CTkFrame):
             fg_color=CARD_BG, hover_color=DARK_BG,
             border_width=1, border_color=ACCENT_AMBER,
             corner_radius=8, height=30,
-            font=ctk.CTkFont(size=11)
+            font=ctk.CTkFont(size=11, weight="bold")
         ).pack(side="bottom", fill="x", pady=(4, 0))
 
         # Stats strip
@@ -58,93 +71,125 @@ class RightPanel(ctk.CTkFrame):
             stats, text="Total Sightings: 0",
             font=ctk.CTkFont(size=11), text_color=TEXT_DIM
         )
-        self.sightings_label.pack(pady=3, padx=8, anchor="w")
+        self.sightings_label.pack(pady=(4, 1), padx=8, anchor="w")
 
         self.time_since_label = ctk.CTkLabel(
             stats, text="Last seen: —",
             font=ctk.CTkFont(size=11), text_color=TEXT_DIM
         )
-        self.time_since_label.pack(pady=(0, 3), padx=8, anchor="w")
+        self.time_since_label.pack(pady=(0, 4), padx=8, anchor="w")
 
-        # ── 2. Top Section: Journey Route Trail ──
+        # ── 2. Top Header & Tab Switcher ──
+        top_box = ctk.CTkFrame(self, fg_color="transparent")
+        top_box.pack(side="top", fill="x", padx=8, pady=(8, 4))
+
+        self.tab_selector = ctk.CTkSegmentedButton(
+            top_box,
+            values=["📋 Sighting Feed", "🗺️ Route Radar"],
+            variable=self.active_tab,
+            command=self._on_tab_change,
+            selected_color=ACCENT_BLUE,
+            height=26,
+            font=ctk.CTkFont(size=11, weight="bold")
+        )
+        self.tab_selector.pack(fill="x", pady=(0, 6))
+
+        # Journey Route Summary Card
+        journey_card = ctk.CTkFrame(top_box, fg_color=CARD_BG, corner_radius=8)
+        journey_card.pack(fill="x", pady=(0, 2))
+
         ctk.CTkLabel(
-            self, text="MOVEMENT JOURNEY PATH",
-            font=ctk.CTkFont(size=12, weight="bold"),
-            text_color=ACCENT_AMBER
-        ).pack(side="top", pady=(8, 4), padx=12, anchor="w")
-
-        journey_card = ctk.CTkFrame(self, fg_color=CARD_BG, corner_radius=8)
-        journey_card.pack(side="top", fill="x", padx=8, pady=(0, 6))
-
-        ctk.CTkLabel(
-            journey_card, text="📍 RAPIDO LIVE ROUTE RADAR (Click for Full Map):",
+            journey_card, text="📍 TARGET MOVEMENT ROUTE:",
             font=ctk.CTkFont(size=10, weight="bold"),
-            text_color=ACCENT_GREEN
+            text_color=ACCENT_AMBER
         ).pack(pady=(4, 1), padx=8, anchor="w")
-
-        # Mini Live Rapido Radar Map Canvas
-        self.mini_map_canvas = tk.Canvas(journey_card, height=130, bg="#0e0f1e", highlightthickness=0, cursor="hand2")
-        self.mini_map_canvas.pack(fill="x", padx=6, pady=(1, 4))
-        self.mini_map_canvas.bind("<Button-1>", lambda e: self.app.center_grid.switch_to_map())
 
         self.journey_route_label = ctk.CTkLabel(
             journey_card, text="Waiting for sightings...",
             font=ctk.CTkFont(size=10, weight="bold"),
             text_color=TEXT_LIGHT,
-            wraplength=280, justify="left"
+            wraplength=290, justify="left"
         )
         self.journey_route_label.pack(padx=8, pady=(0, 4), anchor="w")
 
-        btn_box = ctk.CTkFrame(journey_card, fg_color="transparent")
-        btn_box.pack(fill="x", padx=6, pady=(0, 6))
+        btn_row = ctk.CTkFrame(journey_card, fg_color="transparent")
+        btn_row.pack(fill="x", padx=6, pady=(0, 6))
 
         ctk.CTkButton(
-            btn_box, text="🗺️ Open Full Map",
-            command=self.app.center_grid.switch_to_map,
-            fg_color=DARK_BG, hover_color=PANEL_BG,
-            border_width=1, border_color=ACCENT_BLUE,
-            corner_radius=6, height=24,
-            font=ctk.CTkFont(size=9, weight="bold")
-        ).pack(side="left", fill="x", expand=True, padx=(0, 2))
-
-        ctk.CTkButton(
-            btn_box, text="📊 Flowchart",
+            btn_row, text="📊 Visual Flowchart",
             command=self._show_journey_modal,
             fg_color=DARK_BG, hover_color=PANEL_BG,
             border_width=1, border_color=ACCENT_AMBER,
             corner_radius=6, height=24,
-            font=ctk.CTkFont(size=9, weight="bold")
+            font=ctk.CTkFont(size=10, weight="bold")
+        ).pack(side="left", fill="x", expand=True, padx=(0, 2))
+
+        ctk.CTkButton(
+            btn_row, text="🗺️ Open Full Map",
+            command=lambda: self.app.enter_theater_mode("map"),
+            fg_color=DARK_BG, hover_color=PANEL_BG,
+            border_width=1, border_color=ACCENT_BLUE,
+            corner_radius=6, height=24,
+            font=ctk.CTkFont(size=10, weight="bold")
         ).pack(side="left", fill="x", expand=True, padx=(2, 0))
 
-        ctk.CTkLabel(
-            self, text="DETAILED TIMELINE LOG",
-            font=ctk.CTkFont(size=11, weight="bold"),
-            text_color=TEXT_DIM
-        ).pack(side="top", pady=(2, 2), padx=12, anchor="w")
+        # ── 3. Middle Dynamic Viewports (Feed vs Radar) ──
+        # View A: Visual Sighting Cards Feed
+        self.feed_scroll = ctk.CTkScrollableFrame(self, fg_color="transparent")
+        self.feed_scroll.pack(side="top", fill="both", expand=True, padx=4, pady=(2, 6))
 
-        # ── 3. Middle Area: Timeline Textbox ──
-        self.timeline_box = ctk.CTkTextbox(
-            self, fg_color=DARK_BG, corner_radius=8,
-            font=ctk.CTkFont(family="Courier New", size=10),
-            text_color=TEXT_LIGHT,
-            wrap="word", state="disabled"
+        self.empty_feed_label = ctk.CTkLabel(
+            self.feed_scroll,
+            text="No target sightings recorded yet.\nStart scanning or upload target to track.",
+            font=ctk.CTkFont(size=11), text_color=TEXT_MUTED,
+            justify="center"
         )
-        self.timeline_box.pack(side="top", fill="both", expand=True, padx=8, pady=(0, 6))
+        self.empty_feed_label.pack(pady=30, padx=12)
+
+        # View B: Radar Mini-Map Frame
+        self.radar_frame = ctk.CTkFrame(self, fg_color="transparent")
+        self.mini_map_canvas = tk.Canvas(
+            self.radar_frame, height=220, bg="#0b0d18",
+            highlightthickness=0, cursor="hand2"
+        )
+        self.mini_map_canvas.pack(fill="both", expand=True, padx=4, pady=(4, 6))
+        self.mini_map_canvas.bind("<Button-1>", lambda e: self.app.enter_theater_mode("map"))
+
+        ctk.CTkButton(
+            self.radar_frame, text="🗺️ Enlarge Full Map (Theater Mode)",
+            command=lambda: self.app.enter_theater_mode("map"),
+            fg_color=DARK_BG, hover_color=CARD_BG,
+            border_width=1, border_color=ACCENT_BLUE,
+            corner_radius=6, height=26,
+            font=ctk.CTkFont(size=10, weight="bold")
+        ).pack(fill="x", padx=4, pady=(0, 4))
+
+    def _on_tab_change(self, value):
+        if "Radar" in value:
+            self.feed_scroll.pack_forget()
+            self.radar_frame.pack(side="top", fill="both", expand=True, padx=4, pady=(2, 6))
+        else:
+            self.radar_frame.pack_forget()
+            self.feed_scroll.pack(side="top", fill="both", expand=True, padx=4, pady=(2, 6))
 
     def update_view(self):
-        # Update Mini Live Rapido Map
-        mw = self.mini_map_canvas.winfo_width() or 290
-        mh = self.mini_map_canvas.winfo_height() or 130
-        route = self.app.tracker.get_journey_route()
-        cam_names = [s["location"] for s in self.app.video_engine.slots]
-        self.app.map_visualizer.draw_map(
-            self.mini_map_canvas, mw, mh,
-            route=route, camera_names=cam_names,
-            last_known=self.app.tracker.last_known,
-            pulse_tick=self.app.pulse_tick, is_mini=True
-        )
+        """Dirty-checked view update to render sighting cards and radar map without lag."""
+        current_tab = self.active_tab.get()
 
-        # Update stats
+        # 1. Update Mini Radar Map if tab is visible
+        if "Radar" in current_tab:
+            mw = self.mini_map_canvas.winfo_width() or 290
+            mh = self.mini_map_canvas.winfo_height() or 220
+            route = self.app.tracker.get_journey_route()
+            cam_names = [s["location"] for s in self.app.video_engine.slots]
+            self.app.map_visualizer.draw_map(
+                self.mini_map_canvas, mw, mh,
+                route=route, camera_names=cam_names,
+                last_known=self.app.tracker.last_known,
+                pulse_tick=self.app.pulse_tick, is_mini=True
+            )
+
+        # 2. Update Stats
         summary = self.app.tracker.get_timeline_summary()
         self.sightings_label.configure(text=f"Total Sightings: {summary['total_sightings']}")
         if summary["time_since_last_seen"]:
@@ -152,50 +197,258 @@ class RightPanel(ctk.CTkFrame):
         else:
             self.time_since_label.configure(text="Last seen: —")
 
-        # Dirty-check route text
+        # 3. Update Route Arrow Text
         route_arrow = self.app.tracker.get_journey_arrow_str()
         if route_arrow != self._last_route_text:
             self.journey_route_label.configure(text=route_arrow)
             self._last_route_text = route_arrow
 
-        # Dirty-check timeline text
-        trail_str = self.app.tracker.get_formatted_timeline()
-        if trail_str != self._last_trail_text:
-            self.timeline_box.configure(state="normal")
-            self.timeline_box.delete("1.0", "end")
-            self.timeline_box.insert("1.0", trail_str)
-            self.timeline_box.see("end")
-            self.timeline_box.configure(state="disabled")
-            self._last_trail_text = trail_str
+        # 4. Dirty-Check & Render Visual Sighting Cards
+        timeline = self.app.tracker.timeline
+        t_len = len(timeline)
+        last_epoch = timeline[-1]["time_epoch"] if t_len > 0 else 0
+        cur_hash = (t_len, last_epoch)
+
+        if cur_hash != self._last_timeline_hash:
+            self._last_timeline_hash = cur_hash
+            self._render_sighting_cards(timeline)
+
+    def _render_sighting_cards(self, timeline):
+        """Builds clean, visual timeline cards for sightings without UI flicker."""
+        if not timeline:
+            if not self.empty_feed_label.winfo_manager():
+                self.empty_feed_label.pack(pady=30, padx=12)
+            for widget in self._feed_cards:
+                widget.destroy()
+            self._feed_cards.clear()
+            return
+
+        if self.empty_feed_label.winfo_manager():
+            self.empty_feed_label.pack_forget()
+
+        # Existing cards count vs needed
+        for widget in self._feed_cards:
+            widget.destroy()
+        self._feed_cards.clear()
+
+        # Render recent entries in reverse chronological order (latest on top)
+        for i, entry in enumerate(reversed(timeline)):
+            card = ctk.CTkFrame(self.feed_scroll, fg_color=CARD_BG, corner_radius=8, border_width=1, border_color=BORDER_DARK)
+            card.pack(fill="x", padx=2, pady=3)
+            self._feed_cards.append(card)
+
+            # Top Row: Index Badge, Video Time & Clock Time
+            top_row = ctk.CTkFrame(card, fg_color="transparent")
+            top_row.pack(fill="x", padx=8, pady=(5, 2))
+
+            idx = entry.get("index", len(timeline) - i)
+            ctk.CTkLabel(
+                top_row, text=f"#{idx}",
+                font=ctk.CTkFont(size=10, weight="bold"),
+                text_color=ACCENT_CYAN
+            ).pack(side="left")
+
+            vt = entry.get("video_time", "")
+            ts = entry.get("timestamp", "").split(" ")[-1] if " " in entry.get("timestamp", "") else entry.get("timestamp", "")
+            time_txt = f"⏱ {vt}" if vt else f"🕒 {ts}"
+            ctk.CTkLabel(
+                top_row, text=time_txt,
+                font=ctk.CTkFont(size=9, weight="bold"),
+                text_color=TEXT_DIM
+            ).pack(side="left", padx=(6, 0))
+
+            # Status Tag (ORIGIN / TRANSIT / RETURN / LAST SEEN)
+            is_latest = (i == 0)
+            etype = entry.get("type", "TRANSIT")
+            if is_latest:
+                tag_txt = "LAST SEEN"
+                tag_col = ACCENT_RED
+            elif etype == "RETURN":
+                tag_txt = "RETURN"
+                tag_col = ACCENT_AMBER
+            elif idx == 1:
+                tag_txt = "ORIGIN"
+                tag_col = ACCENT_GREEN
+            else:
+                tag_txt = "TRANSIT"
+                tag_col = ACCENT_BLUE
+
+            tag_lbl = ctk.CTkLabel(
+                top_row, text=tag_txt,
+                font=ctk.CTkFont(size=8, weight="bold"),
+                text_color=tag_col
+            )
+            tag_lbl.pack(side="right")
+
+            # Middle Row: Optional Snapshot Thumbnail + Camera Info
+            mid_row = ctk.CTkFrame(card, fg_color="transparent")
+            mid_row.pack(fill="x", padx=8, pady=(1, 5))
+
+            snap_path = entry.get("snapshot_path") or ""
+            thumb_cimg = None
+            if snap_path and os.path.isfile(snap_path):
+                if snap_path in self._snap_cache:
+                    thumb_cimg = self._snap_cache[snap_path]
+                else:
+                    try:
+                        pil_img = Image.open(snap_path)
+                        thumb_cimg = ctk.CTkImage(pil_img, size=(48, 48))
+                        self._snap_cache[snap_path] = thumb_cimg
+                    except Exception:
+                        thumb_cimg = None
+
+            if thumb_cimg is not None:
+                img_lbl = ctk.CTkLabel(mid_row, image=thumb_cimg, text="")
+                img_lbl.image = thumb_cimg
+                img_lbl.pack(side="left", padx=(0, 8))
+
+            info_box = ctk.CTkFrame(mid_row, fg_color="transparent")
+            info_box.pack(side="left", fill="both", expand=True)
+
+            cam_name = entry.get("camera", "Camera")
+            ctk.CTkLabel(
+                info_box, text=cam_name,
+                font=ctk.CTkFont(size=11, weight="bold"),
+                text_color=TEXT_LIGHT, anchor="w"
+            ).pack(fill="x")
+
+            sub_txt = f"Confidence: {int(entry.get('confidence', 0.8) * 100)}%"
+            dwell = entry.get("dwell_str", "")
+            if dwell and dwell not in ["Arrived", "Present"]:
+                sub_txt += f"  ·  Dwell: {dwell}"
+
+            ctk.CTkLabel(
+                info_box, text=sub_txt,
+                font=ctk.CTkFont(size=9),
+                text_color=TEXT_DIM, anchor="w"
+            ).pack(fill="x", pady=(1, 0))
 
     def _show_journey_modal(self):
-        journey_text = self.app.tracker.get_formatted_journey()
+        """Displays a clean graphical node flowchart modal showing the step-by-step journey."""
+        route = self.app.tracker.get_journey_route()
         modal = ctk.CTkToplevel(self)
-        modal.title("Complete Movement Journey Map")
-        modal.geometry("640x540")
+        modal.title("Complete Movement Journey Flowchart")
+        modal.geometry("680x620")
         modal.configure(fg_color=DARK_BG)
         modal.grab_set()
 
+        # Header Banner
+        hdr_frame = ctk.CTkFrame(modal, fg_color=CARD_BG, corner_radius=10)
+        hdr_frame.pack(fill="x", padx=14, pady=(14, 8))
+
         ctk.CTkLabel(
-            modal, text="🗺 COMPLETE JOURNEY FLOWCHART",
+            hdr_frame, text="🗺️ COMPLETE MOVEMENT JOURNEY FLOWCHART",
             font=ctk.CTkFont(size=14, weight="bold"),
             text_color=ACCENT_GREEN
-        ).pack(pady=(12, 6))
+        ).pack(pady=(8, 2), padx=12, anchor="w")
 
-        tbox = ctk.CTkTextbox(
-            modal, fg_color=PANEL_BG, corner_radius=10,
-            font=ctk.CTkFont(family="Courier New", size=11),
-            text_color=TEXT_LIGHT, wrap="none"
-        )
-        tbox.pack(fill="both", expand=True, padx=14, pady=(0, 10))
-        tbox.insert("1.0", journey_text)
-        tbox.configure(state="disabled")
+        route_summary = self.app.tracker.get_journey_arrow_str()
+        ctk.CTkLabel(
+            hdr_frame, text=f"Route: {route_summary}",
+            font=ctk.CTkFont(size=10, weight="bold"),
+            text_color=TEXT_DIM
+        ).pack(pady=(0, 8), padx=12, anchor="w")
+
+        # Scrollable Flowchart Body
+        flow_scroll = ctk.CTkScrollableFrame(modal, fg_color=PANEL_BG, corner_radius=10)
+        flow_scroll.pack(fill="both", expand=True, padx=14, pady=(0, 10))
+
+        if not route:
+            ctk.CTkLabel(
+                flow_scroll, text="No target sightings recorded yet.\nStart camera scanning to generate movement flowchart.",
+                font=ctk.CTkFont(size=12), text_color=TEXT_MUTED
+            ).pack(pady=80)
+        else:
+            total_steps = len(route)
+            for i, step in enumerate(route):
+                is_first = (i == 0)
+                is_last = (i == total_steps - 1)
+                is_ret = step.get("is_return", False)
+
+                if is_first:
+                    tag_name = "START / ORIGIN"
+                    tag_col = ACCENT_GREEN
+                elif is_last:
+                    tag_name = "DESTINATION / LAST SEEN"
+                    tag_col = ACCENT_RED
+                elif is_ret:
+                    tag_name = "RETURN STATION"
+                    tag_col = ACCENT_AMBER
+                else:
+                    tag_name = "TRANSIT STATION"
+                    tag_col = ACCENT_BLUE
+
+                step_card = ctk.CTkFrame(flow_scroll, fg_color=CARD_BG, corner_radius=8, border_width=1, border_color=BORDER_LIGHT)
+                step_card.pack(fill="x", padx=16, pady=(4, 0))
+
+                # Step Badge + Tag Line
+                top_row = ctk.CTkFrame(step_card, fg_color="transparent")
+                top_row.pack(fill="x", padx=10, pady=(6, 2))
+
+                # Circular step number badge
+                badge_lbl = ctk.CTkLabel(
+                    top_row, text=f" {i+1} ",
+                    font=ctk.CTkFont(size=10, weight="bold"),
+                    fg_color=tag_col, text_color="#000000",
+                    corner_radius=10
+                )
+                badge_lbl.pack(side="left")
+
+                ctk.CTkLabel(
+                    top_row, text=f"[{tag_name}]",
+                    font=ctk.CTkFont(size=10, weight="bold"),
+                    text_color=tag_col
+                ).pack(side="left", padx=8)
+
+                # Camera location & time
+                cam_name = step.get("camera", f"Camera {i+1}")
+                ctk.CTkLabel(
+                    step_card, text=cam_name,
+                    font=ctk.CTkFont(size=13, weight="bold"),
+                    text_color=TEXT_LIGHT, anchor="w"
+                ).pack(fill="x", padx=10, pady=(2, 1))
+
+                vt = step.get("video_time", "")
+                ts = step.get("timestamp", "").split(" ")[-1] if " " in step.get("timestamp", "") else step.get("timestamp", "")
+                conf = int(step.get("confidence", 0.8) * 100)
+
+                detail_txt = f"⏱ Video: {vt}   ·   🕒 Clock: {ts}   ·   Confidence: {conf}%"
+                ctk.CTkLabel(
+                    step_card, text=detail_txt,
+                    font=ctk.CTkFont(size=10),
+                    text_color=TEXT_DIM, anchor="w"
+                ).pack(fill="x", padx=10, pady=(0, 6))
+
+                # Downward Connector Arrow between steps
+                if i < total_steps - 1:
+                    conn_box = ctk.CTkFrame(flow_scroll, fg_color="transparent")
+                    conn_box.pack(fill="x", pady=0)
+                    ctk.CTkLabel(
+                        conn_box, text="│\n▼",
+                        font=ctk.CTkFont(size=11, weight="bold"),
+                        text_color=ACCENT_CYAN
+                    ).pack()
+
+        # Bottom Bar: Summary & Action Buttons
+        bot_bar = ctk.CTkFrame(modal, fg_color="transparent")
+        bot_bar.pack(fill="x", padx=14, pady=(0, 14))
 
         ctk.CTkButton(
-            modal, text="Close",
+            bot_bar, text="Close",
             command=modal.destroy,
-            fg_color=ACCENT_BLUE, width=100
-        ).pack(pady=(0, 12))
+            fg_color=DARK_BG, hover_color=PANEL_BG,
+            border_width=1, border_color="#555577",
+            corner_radius=8, width=110, height=30
+        ).pack(side="right")
+
+        ctk.CTkButton(
+            bot_bar, text="⬇ Export Reports (CSV+JSON)",
+            command=self._export_timeline,
+            fg_color=CARD_BG, hover_color=PANEL_BG,
+            border_width=1, border_color=ACCENT_AMBER,
+            corner_radius=8, height=30,
+            font=ctk.CTkFont(size=11, weight="bold")
+        ).pack(side="left")
 
     def _export_timeline(self):
         if not self.app.tracker.timeline:
@@ -211,12 +464,11 @@ class RightPanel(ctk.CTkFrame):
     def _clear_timeline(self):
         name = self.app.left_panel.target_name_var.get().strip() or "Target Person"
         self.app.tracker.set_target(name)
-        self._last_trail_text = ""
+        self._last_timeline_hash = None
         self._last_route_text = ""
-        self.timeline_box.configure(state="normal")
-        self.timeline_box.delete("1.0", "end")
-        self.timeline_box.configure(state="disabled")
+        self._snap_cache.clear()
         self.journey_route_label.configure(text="Waiting for sightings...")
         self.sightings_label.configure(text="Total Sightings: 0")
         self.time_since_label.configure(text="Last seen: —")
+        self._render_sighting_cards([])
         self.app.center_grid.update_last_seen_banner()

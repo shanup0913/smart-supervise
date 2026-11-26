@@ -60,6 +60,11 @@ class SmartSuperviseApp(ctk.CTk):
         self.video_engine = VideoEngine(self.scanner, self.tracker)
         self.pulse_tick = 0
 
+        # Whole Screen / Theater Mode State
+        self.is_theater_mode = False
+        self.theater_target = None
+        self.bind("<Escape>", self._on_escape_key)
+
         # Build Modular GUI
         self._build_titlebar()
         self._build_panels()
@@ -114,6 +119,7 @@ class SmartSuperviseApp(ctk.CTk):
     def _build_panels(self):
         main = ctk.CTkFrame(self, fg_color=DARK_BG)
         main.pack(fill="both", expand=True, padx=8, pady=(4, 8))
+        self.main_container = main
 
         main.grid_columnconfigure(0, weight=0, minsize=360)  # Left panel (roomy, zero-overlap width)
         main.grid_columnconfigure(1, weight=1)               # Center video grid
@@ -205,6 +211,92 @@ class SmartSuperviseApp(ctk.CTk):
             self.after(0, _update_ui)
         except Exception:
             pass
+
+    def enter_theater_mode(self, target):
+        """
+        Maximizes the target (cam0..cam3 or map) to capture the WHOLE screen.
+        Hides left & right sidebars and gives 100% of the viewport to the selected view.
+        """
+        self.is_theater_mode = True
+        self.theater_target = target
+
+        # Hide sidebars
+        self.left_panel.grid_remove()
+        self.right_panel.grid_remove()
+
+        # Cleanly forget old grid positioning of center_grid
+        self.center_grid.grid_forget()
+
+        # Reconfigure grid to grant 100% space to column 0, collapsing columns 1 & 2
+        self.main_container.grid_columnconfigure(0, weight=1, minsize=0)
+        self.main_container.grid_columnconfigure(1, weight=0, minsize=0)
+        self.main_container.grid_columnconfigure(2, weight=0, minsize=0)
+        self.center_grid.grid(row=0, column=0, columnspan=3, padx=2, pady=2, sticky="nsew")
+
+        # Activate the requested view in center grid
+        if target == "map":
+            self.center_grid.switch_to_map()
+        elif target.startswith("cam"):
+            idx = int(target.replace("cam", ""))
+            self.center_grid.switch_to_single_cam(idx)
+        elif target == "spotlight":
+            self.center_grid.switch_to_spotlight()
+
+        self.center_grid.set_theater_active(True, target)
+        if hasattr(self.center_grid, "reset_render_cache"):
+            self.center_grid.reset_render_cache()
+        self.set_status(f"WHOLE SCREEN VIEW: {target.upper()} (Press ESC to return)", color=ACCENT_BLUE)
+        self.main_container.update_idletasks()
+
+    def exit_theater_mode(self):
+        """Restores normal 3-panel surveillance layout (Left Panel, 4-Grid, Right Panel)."""
+        if not self.is_theater_mode:
+            return
+        self.is_theater_mode = False
+        self.theater_target = None
+
+        # Clean slate: completely forget previous grid attachments to wipe columnspan=3
+        self.center_grid.grid_forget()
+        self.left_panel.grid_forget()
+        self.right_panel.grid_forget()
+
+        # Restore column widths and constraints
+        self.main_container.grid_columnconfigure(0, weight=0, minsize=360)
+        self.main_container.grid_columnconfigure(1, weight=1, minsize=0)
+        self.main_container.grid_columnconfigure(2, weight=0, minsize=320)
+        self.main_container.grid_rowconfigure(0, weight=1)
+
+        # Re-grid all 3 panels cleanly with explicit column and columnspan=1
+        self.left_panel.grid(row=0, column=0, columnspan=1, padx=(0, 6), pady=0, sticky="nsew")
+        self.center_grid.grid(row=0, column=1, columnspan=1, padx=4, pady=0, sticky="nsew")
+        self.right_panel.grid(row=0, column=2, columnspan=1, padx=(4, 0), pady=0, sticky="nsew")
+
+        self.center_grid.set_theater_active(False)
+        self.center_grid.switch_to_grid()
+        if hasattr(self.center_grid, "reset_render_cache"):
+            self.center_grid.reset_render_cache()
+        self.set_status("Returned to 4-Grid Surveillance Matrix", color=ACCENT_GREEN)
+
+        self.main_container.update_idletasks()
+        try:
+            self.right_panel.update_view()
+        except Exception:
+            pass
+
+    def toggle_theater_mode(self, target=None):
+        """Toggles between Whole Screen and standard 3-panel matrix view."""
+        if self.is_theater_mode:
+            self.exit_theater_mode()
+        else:
+            if target is None:
+                current_mode = self.center_grid.display_mode.get()
+                target = current_mode if current_mode != "grid" else "cam0"
+            self.enter_theater_mode(target)
+
+    def _on_escape_key(self, event=None):
+        """Hotkey: Escape exits Whole Screen view back to normal 4-Grid."""
+        if self.is_theater_mode:
+            self.exit_theater_mode()
 
     def _on_close(self):
         """Safely stops video engine and shuts down window without access violations."""
